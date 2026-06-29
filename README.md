@@ -48,6 +48,24 @@ ffplay -autoexit trance.wav     # or: mpv trance.wav   /   aplay trance.wav
 mpv --loop dub.wav              # loop a background track all day
 ```
 
+### Background radio (`play.sh`)
+
+For "put it on and code for an hour", `play.sh` is an endless radio: it renders
+a track, plays it, and pre‑renders the next one (with a fresh seed, so it never
+repeats) in the background while the current one plays — no long wait up front,
+near‑gapless. Needs `mpv`.
+
+```bash
+./play.sh                 # dub, 1 hour, 8-min tracks
+./play.sh focus           # warm lo-fi for an hour
+./play.sh dub 120 10      # dub, 2 hours, 10-min tracks
+# args: ./play.sh [style] [total_minutes] [per_track_minutes]
+# style: focus | dub | trance | ambient        Stop with Ctrl-C.
+```
+
+Tip: add an alias to your shell rc — `alias music='~/path/to/play.sh'` — then
+just run `music dub`.
+
 ### trance_gen.py — uplifting trance
 
 Big‑room anthem: four‑on‑the‑floor kick, offbeat rolling bass, the signature
