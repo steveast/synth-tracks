@@ -25,18 +25,24 @@ import numpy as np
 
 from trance_gen import SR, midi_to_freq, mix_in, reverb_wet, Synth
 
-# Прогрессия ii–V–I–vi в до-мажоре (Dm7 – G7 – Cmaj7 – Am7) — тёплый джазовый lo-fi.
-# На такт: (имя, MIDI корня баса, аккорд для Rhodes, ноты для пэда).
-CHILL_PROG = [
-    ("Dm7",   38, [50, 53, 57, 60], [50, 57, 60]),
-    ("G7",    43, [50, 53, 55, 59], [43, 50, 59]),
-    ("Cmaj7", 36, [48, 52, 55, 59], [48, 55, 59]),
-    ("Am7",   33, [48, 52, 55, 57], [45, 52, 60]),
-]
+# Аккорды (тёплые септаккорды в до-мажоре/ля-миноре): имя -> (бас, аккорд Rhodes, пэд).
+CHORDS = {
+    "Cmaj7": (36, [48, 52, 55, 59], [55, 59, 64]),
+    "Dm7":   (38, [50, 53, 57, 60], [53, 57, 60]),
+    "Em7":   (40, [52, 55, 59, 62], [55, 59, 62]),
+    "Fmaj7": (41, [53, 57, 60, 64], [57, 60, 64]),
+    "G7":    (43, [50, 53, 55, 59], [53, 59, 62]),
+    "Am7":   (45, [48, 52, 55, 57], [52, 55, 60]),
+}
 
-# Редкая мелодия-маллет (8 тактов, до-мажорная пентатоника, много пауз).
-# Пары (MIDI или None для паузы, длительность в долях).
-MALLET_MOTIF = [
+# Четыре прогрессии — каждая «минута» идёт по своей, чтобы гармония не приедалась.
+PROG_A = ["Dm7", "G7", "Cmaj7", "Am7"]     # ii–V–I–vi
+PROG_B = ["Fmaj7", "Em7", "Dm7", "Cmaj7"]  # нисходящая, мечтательная
+PROG_C = ["Cmaj7", "Am7", "Fmaj7", "G7"]   # I–vi–IV–V
+PROG_D = ["Am7", "Em7", "Fmaj7", "G7"]     # vi–iii–IV–V, с лёгкой тоской
+
+# Две редкие мелодии-маллета (до-мажорная пентатоника, много пауз). (MIDI|None, доли).
+MOTIF_A = [
     (None, 2), (79, 1), (81, 1),
     (76, 2), (None, 2),
     (74, 1), (72, 1), (None, 2),
@@ -44,6 +50,16 @@ MALLET_MOTIF = [
     (81, 1), (79, 1), (76, 2),
     (None, 2), (72, 2),
     (74, 2), (76, 2),
+    (None, 4),
+]
+MOTIF_B = [
+    (72, 2), (76, 2),
+    (None, 2), (74, 2),
+    (79, 1), (76, 1), (72, 2),
+    (None, 4),
+    (81, 2), (79, 2),
+    (76, 1), (74, 1), (None, 2),
+    (72, 2), (69, 2),
     (None, 4),
 ]
 
@@ -124,7 +140,8 @@ class ChillSynth:
         n = int(dur * SR)
         t = np.arange(n) / SR
         noise = np.diff(self.rng.standard_normal(n), prepend=0.0)
-        return noise * np.exp(-t * 28.0) * 0.4
+        sig = noise * np.exp(-t * 32.0)
+        return Synth.lowpass(sig, 3500.0) * 0.4  # тёмный мягкий «тс», не шип
 
     # --- маллет/калимба (мелодия) ---
     def mallet(self, midi, dur):
@@ -137,29 +154,27 @@ class ChillSynth:
         env = np.exp(-t * 5.0) * (1.0 - np.exp(-t * 200.0))
         return Synth.lowpass(sig * env, 4500.0) * 0.4
 
-    # --- винил-хруст + лёгкий шипящий фон ---
+    # --- винил-хруст + лёгкий шипящий фон (общий уровень задаётся снаружи) ---
     def crackle(self, dur):
         n = int(dur * SR)
         out = np.zeros(n)
-        k = int(dur * 55)  # редкие щелчки
+        k = int(dur * 45)  # редкие щелчки
         idx = self.rng.integers(0, n, k)
         out[idx] = self.rng.standard_normal(k) * self.rng.random(k)
-        out = Synth.lowpass(out, 5000.0) * 0.16
-        hiss = Synth.lowpass(self.rng.standard_normal(n), 6000.0) * 0.02
+        out = Synth.lowpass(out, 4500.0) * 0.16
+        hiss = Synth.lowpass(self.rng.standard_normal(n), 5000.0) * 0.012
         return out + hiss
 
 
-# (имя, число тактов, активные слои). ~168 тактов ≈ 8 мин @85.
+# Пять «минут», каждая со своим характером (прогрессия / мелодия / слои).
+# (имя, число тактов, активные слои, прогрессия, мелодия|None). ~105 тактов ≈ 5 мин @85.
 SECTIONS = [
-    ("intro",    8, {"pad", "crackle", "sub"}),
-    ("groove1", 24, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes"}),
-    ("lift1",   16, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes", "mallet"}),
-    ("breathe1", 8, {"pad", "crackle", "rhodes", "mallet"}),
-    ("groove2", 32, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes"}),
-    ("lift2",   24, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes", "mallet"}),
-    ("breathe2", 8, {"pad", "crackle", "rhodes"}),
-    ("groove3", 32, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes", "mallet"}),
-    ("outro",   16, {"pad", "crackle", "rhodes"}),
+    ("m1-groove",  21, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes"}, PROG_A, None),
+    ("m2-melody",  21, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes", "mallet"}, PROG_A, MOTIF_A),
+    ("m3-breathe", 21, {"pad", "crackle", "sub", "rhodes", "mallet"}, PROG_B, MOTIF_B),
+    ("m4-groove",  21, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes", "mallet"}, PROG_C, MOTIF_B),
+    ("m5-resolve", 13, {"pad", "crackle", "sub", "kick", "rim", "hat", "rhodes"}, PROG_D, None),
+    ("m5-fade",     8, {"pad", "crackle", "sub", "rhodes"}, PROG_A, None),
 ]
 
 SWING = 0.12  # доля свинга для офф-бит шейкера
@@ -176,11 +191,18 @@ def tame_low(x, freq=150.0, gain_db=-5.0):
     return out
 
 
-def build_track(bpm, seed):
+def build_track(bpm, seed, minutes=8.0, noise=0.25):
     syn = ChillSynth(bpm, seed)
     beat, bar = syn.beat, syn.bar
 
-    total_bars = sum(s[1] for s in SECTIONS)
+    # пропорционально сжать/растянуть форму под целевую длину (минимум 2 такта на секцию)
+    base_total = sum(s[1] for s in SECTIONS)
+    target_bars = max(8, round(minutes * 60.0 / bar))
+    scale = target_bars / base_total
+    sections = [(name, max(2, round(nb * scale)), active, prog, motif)
+                for name, nb, active, prog, motif in SECTIONS]
+
+    total_bars = sum(s[1] for s in sections)
     total = int(total_bars * bar * SR) + int(3.0 * SR)
 
     drums = np.zeros((total, 2), dtype=np.float32)
@@ -205,17 +227,17 @@ def build_track(bpm, seed):
                     mix_in(rev_send, sig, s, gain=gain * rev_amt)
                 tb += beats
 
-    for name, nbars, active in SECTIONS:
+    for name, nbars, active, prog, motif in sections:
         base_bar = gbar
 
         if "crackle" in active:
-            mix_in(tex, syn.crackle(nbars * bar), int(base_bar * bar * SR), gain=1.0)
-        if "mallet" in active:
-            place_motif(base_bar, nbars, syn.mallet, gain=0.5, rev_amt=0.6, motif=MALLET_MOTIF)
+            mix_in(tex, syn.crackle(nbars * bar), int(base_bar * bar * SR), gain=noise)
+        if "mallet" in active and motif is not None:
+            place_motif(base_bar, nbars, syn.mallet, gain=0.5, rev_amt=0.6, motif=motif)
 
         for lb in range(nbars):
             base = int(gbar * bar * SR)
-            _, root, voicing, padnotes = CHILL_PROG[gbar % len(CHILL_PROG)]
+            root, voicing, padnotes = CHORDS[prog[lb % len(prog)]]
 
             if "kick" in active:
                 for b in (0, 2):  # мягкий кик на 1 и 3
@@ -228,11 +250,10 @@ def build_track(bpm, seed):
                     mix_in(drums, syn.rim(), base + int(b * beat * SR), gain=0.5)
 
             if "hat" in active:
-                for i in range(8):  # 8-е, со свингом на офф-битах
-                    pos = i * 0.5 + (SWING * 0.5 if i % 2 else 0.0)
+                for b in range(4):  # мягкий шейкер только на офф-битах, со свингом
+                    pos = b + 0.5 + SWING * 0.5
                     pan = 0.5 + 0.1 * (syn.rng.random() - 0.5) * 2
-                    g = 0.22 if i % 2 else 0.13
-                    mix_in(drums, syn.shaker(), base + int(pos * beat * SR), pan=pan, gain=g)
+                    mix_in(drums, syn.shaker(), base + int(pos * beat * SR), pan=pan, gain=0.12)
 
             if "sub" in active:  # одна ровная нота на такт, без накопления хвостов
                 mix_in(mel, syn.sub(root, bar * 0.96), base, gain=0.45)
@@ -273,9 +294,10 @@ def build_track(bpm, seed):
 
     master = tame_low(master, freq=150.0, gain_db=-5.0)  # убрать бубнёж в низах
 
-    # фейд-ин/аут — мягкий заход и уход
-    fi = int(4.0 * SR)
-    fo = int(8.0 * SR)
+    # фейд-ин/аут — мягкий заход и уход (короче для коротких треков)
+    dur_s = total / SR
+    fi = int(min(4.0, dur_s * 0.08) * SR)
+    fo = int(min(8.0, dur_s * 0.15) * SR)
     master[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
     master[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
 
@@ -300,10 +322,13 @@ def main():
     ap = argparse.ArgumentParser(description="Генератор фоновой lo-fi музыки для работы")
     ap.add_argument("--bpm", type=int, default=85, help="темп, BPM (по умолч. 85)")
     ap.add_argument("--seed", type=int, default=0, help="зерно ГСЧ для вариаций")
+    ap.add_argument("--minutes", type=float, default=5.0, help="длина трека в минутах")
+    ap.add_argument("--noise", type=float, default=0.0,
+                    help="уровень винил-хруста/шипа, 0..1 (по умолч. 0 — выключен)")
     ap.add_argument("--out", default="focus.wav", help="путь к выходному WAV")
     args = ap.parse_args()
 
-    audio = build_track(args.bpm, args.seed)
+    audio = build_track(args.bpm, args.seed, args.minutes, args.noise)
     write_wav(args.out, audio)
     dur = audio.shape[0] / SR
     print(f"OK: {args.out}  ({dur / 60:.1f} мин, {args.bpm} BPM, seed={args.seed})")
