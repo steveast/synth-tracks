@@ -1,38 +1,26 @@
-# trance-gen
+# synth-tracks
 
-Процедурные генераторы музыки без вокала. Весь звук синтезируется из
-осцилляторов (синус + пила), никаких сэмплов. Четыре генератора:
+Procedural music generators in pure Python — no samples, no vocals, just
+oscillators (sine + saw) rendered straight to a WAV file. Each generator
+synthesises a full, several‑minutes‑long instrumental track from scratch:
+drums, bass, chords, leads, effects and arrangement are all computed, not
+sampled.
 
-- **`trance_gen.py`** — uplifting/progressive транс в духе Armin van Buuren /
-  Tiësto, анфем на ~10 минут;
-- **`focus_gen.py`** — тёплый lo-fi / downtempo для фона под работу, ~5 минут;
-- **`dub_gen.py`** — гипнотический dub techno с динамичной формой, для потока;
-- **`ambient_gen.py`** — безбитовый эмбиент/дрон для глубокого погружения.
+Four styles, one shared synthesis engine:
 
-Утилиты (фильтр, ревер, дилей, микс, осцилляторы) живут в `trance_gen.py`
-и переиспользуются остальными генераторами.
+| Script | Style | Default length |
+|--------|-------|----------------|
+| `trance_gen.py`  | Uplifting / progressive **trance** (Armin van Buuren / Tiësto vibe) | ~10 min |
+| `focus_gen.py`   | Warm **lo‑fi / downtempo** for background coding | ~5 min |
+| `dub_gen.py`     | Hypnotic **dub techno** with a dynamic, breathing arrangement | ~5 min |
+| `ambient_gen.py` | Beatless **ambient / drone** for deep focus | ~5 min |
 
-## trance_gen.py — uplifting trance
+Low‑level utilities (FFT filter, Schroeder reverb, ping‑pong delay, stereo
+mixer, oscillators) live in `trance_gen.py` and are reused by the others.
 
-В духе Armin van Buuren / Tiësto. По умолчанию собирает анфем на ~10 минут.
+## Requirements
 
-## Что внутри
-
-- кик «четыре-на-полу» с питч-свипом и офф-бит роллинг-бас;
-- **trance-gate** — сустейн-аккорд supersaw, нарезанный 16-долевым гейтом;
-- 16-долевое арпеджио с пинг-понг дилеем;
-- **ведущая мелодия-лид** (supersaw + октава-«шайн») — анфемная тема;
-- эмоциональный **брейкдаун**: пэды + суб + мелодия в ревере, без кика;
-- **билд-ап**: возврат кика в half-time, ускоряющийся snare-ролл, райзер;
-- дроп-климакс со всеми слоями, сайдчейн-«пампинг», крэши;
-- алгоритмический ревер (гребёнки Шрёдера), хай-шелф «воздух» и мягкий лимитер.
-
-Форма: `intro → groove → build → drop → breakdown → build-up → main drop → outro`.
-Тональность — ля-минор, прогрессия `Am – F – C – G`.
-
-## Установка
-
-Нужен только `numpy`:
+Python 3 and **numpy** — nothing else.
 
 ```bash
 python3 -m venv .venv
@@ -40,94 +28,105 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Запуск
+## Usage
+
+Every generator writes a stereo 44.1 kHz / 16‑bit WAV and shares the same
+core flags: `--minutes` (length, the arrangement scales to fit), `--seed`
+(varies the random layers), and `--out` (output path).
 
 ```bash
-python3 trance_gen.py                       # trance.wav, ~10 мин, 138 BPM
-python3 trance_gen.py --bpm 134 --seed 7    # другой темп и вариация
-python3 trance_gen.py --out anthem.wav
-```
-
-| Флаг     | Значение                            | По умолчанию |
-|----------|-------------------------------------|--------------|
-| `--bpm`  | темп                                | `138`        |
-| `--seed` | зерно ГСЧ (вариации шумовых слоёв)  | `0`          |
-| `--out`  | путь к выходному WAV                | `trance.wav` |
-
-Рендер 10-минутного трека занимает ~1–2 мин. Воспроизведение:
-
-```bash
-ffplay -autoexit trance.wav   # или mpv / aplay trance.wav
-```
-
-## Как настроить под себя (всё в `trance_gen.py`)
-
-- **Мелодия-анфем** — список `MELODY` (пары MIDI-нота / длительность в долях).
-- **Прогрессия аккордов** — `PROGRESSION` (MIDI корня баса + ноты аккорда).
-- **Рисунок trance-gate** — `GATE_PATTERN` (16 шагов: 1 — звучит, 0 — пауза).
-- **Структура трека** — список `SECTIONS` (имя, число тактов, активные слои).
-- **Тембры** — методы класса `Synth` (`kick`, `bass`, `pad`, `gate_chord`,
-  `arp`, `lead`, `clap`, `hat`, `crash`, `riser`…).
-
-## focus_gen.py — фоновый lo-fi для работы
-
-Тёплый неброский даунтемпо, который не отвлекает от кода: мягкий кик,
-Rhodes-аккорды (FM-электропиано), тёплые аддитивные пэды, гладкий суб-бас,
-тёмный мягкий шейкер со свингом и редкая мелодия-маллет. Никаких резких
-билдов и дропов — ровный грув, «передышки» без барабанов и плавное затухание.
-
-Трек собран как пять «минут», каждая со своим характером, чтобы не приедалось:
-своя джазовая прогрессия (`PROG_A…D`), своя мелодия (`MOTIF_A/B`) и свой набор
-слоёв (например, 3-я минута идёт без барабанов).
-
-```bash
-python3 focus_gen.py                       # focus.wav, ~5 мин, 85 BPM
-python3 focus_gen.py --minutes 1           # быстрый предпросмотр (~10 c рендера)
-python3 focus_gen.py --noise 0.3           # вернуть винил-хруст (по умолч. 0 — выкл.)
-python3 focus_gen.py --bpm 80 --seed 3 --out coding.wav
-```
-
-| Флаг        | Значение                                  | По умолчанию |
-|-------------|-------------------------------------------|--------------|
-| `--bpm`     | темп                                      | `85`         |
-| `--minutes` | длина трека (форма масштабируется)        | `5`          |
-| `--noise`   | уровень винил-хруста/шипа, `0..1`         | `0` (выкл.)  |
-| `--seed`    | зерно ГСЧ для вариаций                     | `0`          |
-| `--out`     | путь к выходному WAV                       | `focus.wav`  |
-
-Настройка: `CHORDS` + `PROG_A…D` (гармония), `MOTIF_A/B` (мелодии),
-`SECTIONS` (форма пяти «минут»), тембры — методы класса `ChillSynth`.
-
-## dub_gen.py — гипнотический dub techno
-
-Ровный пульс ~122 BPM в духе Basic Channel / Deepchord: мягкий кик
-«четыре-на-полу», глубокий суб/роллинг-бас и аккорд-стаб на офф-битах,
-утопленный в дабовом фидбэк-эхе и ревере. Фильтр стаба медленно «дышит».
-Без колоколов и ярких шумовых хэтов. Форма дышит энергией — интро →
-нарастание → грув → брейкдаун (кик уходит) → билд (фильтр вверх) → пик →
-спад; длинные треки проходят эту арку несколько раз (несколько пиков).
-
-```bash
-python3 dub_gen.py                         # dub.wav, ~5 мин, 122 BPM
-python3 dub_gen.py --minutes 10            # длинная версия, две арки
-python3 dub_gen.py --minutes 1.5           # предпросмотр с полной аркой
-python3 dub_gen.py --bpm 120 --seed 4 --out flow.wav
-```
-
-Настройка: `DUB_PROG` (минорная гармония), `SECTIONS` (форма и параметры
-энергии: рисунок стаба, бас, диапазон фильтра), тембры — класс `DubSynth`.
-
-## ambient_gen.py — эмбиент/дрон
-
-Безбитовый эмбиент для глубокого погружения (Brian Eno / Stars of the Lid):
-медленно эволюционирующий дрон-бас, аддитивные «дышащие» пэды, высокий
-шиммер, редкие FM-колокольчики и длинный пышный ревер. Лушевые аккорды,
-диатоничные до-мажору, — наложения блюрятся консонансно.
-
-```bash
-python3 ambient_gen.py                     # ambient.wav, ~5 мин
+python3 trance_gen.py                       # trance.wav, ~10 min, 138 BPM
+python3 focus_gen.py  --minutes 1           # quick lo-fi preview (~10 s render)
+python3 dub_gen.py    --minutes 10          # 10-min dub techno, two full arcs
 python3 ambient_gen.py --minutes 30 --out deep.wav
 ```
 
-Настройка: `AMBIENT_PROG` (аккорды), `CHORD_DUR` (темп смены), тембры —
-класс `AmbientSynth` (`drone`, `pad`, `shimmer`, `bell`).
+Play the result with any audio player:
+
+```bash
+ffplay -autoexit trance.wav     # or: mpv trance.wav   /   aplay trance.wav
+mpv --loop dub.wav              # loop a background track all day
+```
+
+### trance_gen.py — uplifting trance
+
+Big‑room anthem: four‑on‑the‑floor kick, offbeat rolling bass, the signature
+**trance gate** (a sustained supersaw chord chopped by a 16‑step gate),
+16th‑note arpeggio with ping‑pong delay, an anthemic supersaw lead, an
+emotional breakdown, a build‑up with a riser and snare roll, and a drop
+climax — glued with sidechain pumping. Key of A minor, `Am – F – C – G`.
+
+| Flag | Meaning | Default |
+|------|---------|---------|
+| `--bpm` | tempo | `138` |
+| `--seed` | RNG seed | `0` |
+| `--out` | output WAV | `trance.wav` |
+
+Tweak: `MELODY` (lead theme), `PROGRESSION` (chords), `GATE_PATTERN` (gate
+rhythm), `SECTIONS` (arrangement), timbres in the `Synth` class.
+
+### focus_gen.py — lo‑fi for background work
+
+Warm, unobtrusive downtempo that doesn't pull focus: soft kick, FM Rhodes
+chords, additive pads, smooth sub bass, dark swung shaker and a sparse mallet
+melody. No drops — steady groove, drumless "breathers" and a gentle fade‑out.
+Built as five distinct "minutes" (each with its own progression, melody and
+layers) so it doesn't get stale.
+
+| Flag | Meaning | Default |
+|------|---------|---------|
+| `--bpm` | tempo | `85` |
+| `--minutes` | length (arrangement scales) | `5` |
+| `--noise` | vinyl crackle / hiss amount, `0..1` | `0` (off) |
+| `--seed` | RNG seed | `0` |
+| `--out` | output WAV | `focus.wav` |
+
+Tweak: `CHORDS` + `PROG_A…D`, `MOTIF_A/B`, `SECTIONS`, class `ChillSynth`.
+
+### dub_gen.py — hypnotic dub techno
+
+Steady ~122 BPM pulse (Basic Channel / Deepchord flavour): soft four‑on‑floor
+kick, deep sub / rolling bass, and an offbeat chord stab drowned in dub
+feedback delay and reverb, with a slowly breathing filter. No bells, no bright
+noise hats. The arrangement breathes — intro → build → groove → breakdown
+(kick drops out) → build (filter sweeps up) → peak → outro; longer tracks run
+that arc several times (multiple peaks).
+
+| Flag | Meaning | Default |
+|------|---------|---------|
+| `--bpm` | tempo | `122` |
+| `--minutes` | length (arrangement scales / tiles) | `5` |
+| `--seed` | RNG seed | `0` |
+| `--out` | output WAV | `dub.wav` |
+
+Tweak: `DUB_PROG` (chords), `SECTIONS` (energy/filter/stab pattern per part),
+class `DubSynth`.
+
+### ambient_gen.py — ambient / drone
+
+Beatless ambient for deep focus (Brian Eno / Stars of the Lid): a slowly
+evolving drone bass, additive pads whose overtones breathe via per‑partial
+LFOs, a high shimmer layer, sparse FM bells and a long lush reverb. Lush chords
+diatonic to C major, so overlapping tails blur consonantly.
+
+| Flag | Meaning | Default |
+|------|---------|---------|
+| `--minutes` | length | `5` |
+| `--seed` | RNG seed | `0` |
+| `--out` | output WAV | `ambient.wav` |
+
+Tweak: `AMBIENT_PROG` (chords), `CHORD_DUR` (change rate), class `AmbientSynth`
+(`drone`, `pad`, `shimmer`, `bell`).
+
+## How it works
+
+Each script builds full‑length float32 stereo buffers, renders every note /
+hit into them with a small stereo mixer, applies bus effects (sidechain
+ducking, delay, reverb), then normalises and soft‑limits the master before
+writing 16‑bit PCM. Synthesis is all classic DSP: detuned supersaws, FM for
+Rhodes/bells, additive sines for pads, pitch‑swept sines for kicks, filtered
+noise for hats, and Schroeder comb reverb. Filtering is done in the frequency
+domain (FFT) to stay fast over multi‑minute renders.
+
+Generated `*.wav` files and the virtualenv are gitignored — clone, install
+numpy, and render your own.
